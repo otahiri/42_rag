@@ -21,6 +21,10 @@ class CorpusError(BaseError):
     ...
 
 
+class CliError(BaseError):
+    ...
+
+
 class MinimalSource(BaseModel):
     file_path: str
     first_character_index: int

@@ -1,12 +1,10 @@
 from fire import Fire
 import sys
 
-from src import CLIWrapper
+from src.cli import CLIWrapper
 from src import ArgError, BaseError
 import logging
 
-for lib in ("sentence_transformers", "transformers", "httpx"):
-    logging.getLogger(lib).setLevel(logging.ERROR)
 
 logging.basicConfig(format="%(levelname)s: %(message)s", level=logging.INFO)
 

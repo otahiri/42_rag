@@ -2,6 +2,7 @@ from .models import (
     BaseError,
     ArgError,
     CorpusError,
+    CliError,
     MinimalSource,
     UnansweredQuestion,
     AnsweredQuestion,
@@ -11,7 +12,8 @@ from .models import (
     StudentSearchResults,
     StudentSearchResultsAndAnswer,
 )
-from .cli import CLIWrapper
+from .indexing import Corpus, VectorCorpus
+from .search import SemanticSearch, HybridSeach, LexicalSearch
 
 __all__ = [
     "BaseError",
@@ -25,5 +27,10 @@ __all__ = [
     "MinimalAnswer",
     "StudentSearchResults",
     "StudentSearchResultsAndAnswer",
-    "CLIWrapper",
+    "CliError",
+    "Corpus",
+    "VectorCorpus",
+    "SemanticSearch",
+    "HybridSeach",
+    "LexicalSearch",
 ]

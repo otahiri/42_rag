@@ -27,7 +27,7 @@ def chunk_markdown(
 
 
 def chunk_python(
-        file_path: Path, max_chunk_size: int, parser: Parser
+    file_path: Path, max_chunk_size: int, parser: Parser
 ) -> dict[str, MinimalSource]:
     tree = parser.parse(file_path.read_bytes())
     chunks = recurcive_tree_sitter(
@@ -109,21 +109,20 @@ def recurcive_tree_sitter(
                 )
                 buffer = []
 
-            buffer.append(child)
+        buffer.append(child)
 
     if buffer:
         new_len = child.end_byte - buffer[0].start_byte
-        if new_len > max_chunk_size:
-            first_idx = buffer[0].start_byte
-            last_idx = buffer[-1].start_byte
-            chunks[str(uuid4())] = MinimalSource(
-                file_path=file_path,
-                first_character_index=first_idx,
-                last_character_index=last_idx,
-                terms=tokenize(
-                    source_code[first_idx:last_idx].decode(errors="ignore")
-                ),
-            )
+        first_idx = buffer[0].start_byte
+        last_idx = buffer[-1].start_byte
+        chunks[str(uuid4())] = MinimalSource(
+            file_path=file_path,
+            first_character_index=first_idx,
+            last_character_index=last_idx,
+            terms=tokenize(
+                source_code[first_idx:last_idx].decode(errors="ignore")
+            ),
+        )
 
     return chunks
 
@@ -139,4 +138,4 @@ def tokenize(text: str) -> list[str]:
         if len(snake) > 1:
             valid_acr.extend(acr)
     words.extend(valid_acr)
-    return words
+    return [word.lower for word in words]
