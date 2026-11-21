@@ -45,7 +45,7 @@ def sliding_window(
     chunks: dict[str, MinimalSource] = dict()
     overlap = max_chunk_size // 3
     for i in range(0, len(source_text), max_chunk_size - overlap):
-        end_idx = min(i + max_chunk_size, len(source_text))
+        end_idx = i + max_chunk_size
         id = str(uuid4())
         chunks[id] = MinimalSource(
             first_character_index=i,
