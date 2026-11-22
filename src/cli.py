@@ -4,7 +4,10 @@ import json
 from pydantic import TypeAdapter, ValidationError
 from tqdm import tqdm
 from typing import cast
+
+from src.search import lexical
 from .evaluate import evaluate_search_result
+from .answer import ModelInterface
 
 from src import (
     Corpus,
@@ -176,8 +179,9 @@ class CLIWrapper:
         except Exception:
             raise CliError("could not save results")
 
-    def answer(self, query: str, k: int):
-        print(query, k)
+    def answer(self, query: str, k: int, search_type: str = "lexical") -> str:
+        model = ModelInterface()
+        return model.answer(query, self.search(query, k, search_type).retrieved_sources)
 
     def answer_dataset(
         self, student_search_results_path: str, save_directory: str
