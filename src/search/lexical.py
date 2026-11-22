@@ -8,7 +8,7 @@ from src.indexing import Corpus
 class LexicalSearch(Search):
     def __init__(self, corpus: Corpus) -> None:
         self.corpus = corpus
-        self.k = 1.75
+        self.k = 1.5
         self.b = 0.75
 
     def score_k(self, query: str, k: int) -> list[MinimalSource]:
@@ -16,21 +16,27 @@ class LexicalSearch(Search):
         return [self.corpus.chunks[key] for key in top_k]
 
     def get_all_scores(self, query: str) -> dict:
-        return {
-            key: self.query_score(query, chunk)
-            for key, chunk in self.corpus.chunks.items()
-        }
-
-    def query_score(self, query: str, chunk: MinimalSource) -> float:
         terms = tokenize(query)
-        return sum(self.word_score(word, chunk) for word in terms)
+        scores = {}
+        for key, chunk in self.corpus.chunks.items():
+            if not any(word in chunk.terms for word in terms):
+                scores[key] = 0.0
+                continue
+            scores[key] = self.query_score(terms, chunk, key)
+        return scores
 
-    def word_score(self, word, chunk: MinimalSource) -> float:
-        if word not in chunk.terms:
-            return 0.0
+    def query_score(
+        self, terms: list[str], chunk: MinimalSource, chunk_id: str
+    ) -> float:
+        return sum(
+            self.word_score(word, chunk, chunk_id)
+            for word in terms
+        )
+
+    def word_score(self, word, chunk: MinimalSource, chunk_id: str) -> float:
         idf = self.corpus.tf_idf[word]
-        numerator = self.corpus.term_freq[word] * (self.k + 1)
-        denomenator = self.corpus.term_freq[word] + self.k * (
+        numerator = self.corpus.term_freq[chunk_id][word] * (self.k + 1)
+        denomenator = self.corpus.term_freq[chunk_id][word] + self.k * (
             1 - self.b + self.b * (len(chunk.terms) / self.corpus.average_dl)
         )
 

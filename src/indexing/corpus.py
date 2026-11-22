@@ -2,7 +2,6 @@
 
 from functools import lru_cache
 
-from numpy import printoptions
 from tqdm import tqdm
 from collections import Counter
 import logging
@@ -13,7 +12,6 @@ from pydantic import (
     Field,
     BaseModel,
     ValidationError,
-    model_validator,
     ConfigDict,
 )
 from pathlib import Path
@@ -60,26 +58,34 @@ class Corpus(BaseModel):
         Returns:
             the corpus object
         """
+        fresh = cls(max_chunk_size=max_chunk_size)
         try:
-            corpus = cls.load_cache()
-            return corpus.check_cached_files(corpus)
+            cache = cls.load_cache()
+            corpus = fresh.check_cached_files(cache)
         except BaseError as error:
             error()
+            corpus = fresh.index_lib()
+        corpus.finalize()
+        corpus.save()
+        return corpus
 
-            corpus = cls(max_chunk_size=max_chunk_size)
-            corpus.index_lib()
-            corpus.set_terms_info()
+    def finalize(self) -> None:
+        self.set_terms_info()
+        self.tf_idf = {
+            word: self.calculate_tf_idf(word)
+            for word in self.inverted_index.keys()
+        }
+        self.average_dl = sum(
+            len(chunk.terms) for chunk in self.chunks.values()
+        ) / len(self.chunks)
 
-            for word in corpus.inverted_index.keys():
-                corpus.tf_idf[word] = corpus.calculate_tf_idf(word)
-            corpus.average_dl = sum(
-                len(chunk.terms) for chunk in corpus.chunks.values()
-            ) / len(corpus.chunks)
+    def save(
+        self,
+    ) -> None:
         try:
-            corpus.cache_path.write_text(corpus.model_dump_json())
+            self.cache_path.write_text(self.model_dump_json())
         except OSError:
             raise CorpusError("could not save corpus")
-        return corpus
 
     @classmethod
     def load_cache(
@@ -161,11 +167,6 @@ class Corpus(BaseModel):
                 chunks = chunk_markdown(file, self.max_chunk_size)
             else:
                 return
-            chunks = {
-                key: value
-                for key, value in chunks.items()
-                if value.last_character_index - value.first_character_index
-            }
             self.file_lookup[file.as_posix()] = list(chunks.keys())
             self.chunks.update(chunks)
 

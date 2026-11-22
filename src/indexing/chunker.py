@@ -6,6 +6,136 @@ from src import MinimalSource
 import re
 from tree_sitter import Node, Parser
 
+STOP_WORDS = {
+    "me",
+    "my",
+    "myself",
+    "we",
+    "our",
+    "ours",
+    "i",
+    "now",
+    "ourselves",
+    "you",
+    "your",
+    "yours",
+    "yourself",
+    "yourselves",
+    "he",
+    "him",
+    "his",
+    "himself",
+    "she",
+    "her",
+    "hers",
+    "herself",
+    "it",
+    "its",
+    "itself",
+    "they",
+    "them",
+    "their",
+    "theirs",
+    "themselves",
+    "what",
+    "which",
+    "who",
+    "whom",
+    "this",
+    "that",
+    "these",
+    "those",
+    "am",
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "being",
+    "have",
+    "has",
+    "had",
+    "having",
+    "do",
+    "does",
+    "did",
+    "doing",
+    "a",
+    "an",
+    "the",
+    "and",
+    "but",
+    "if",
+    "or",
+    "because",
+    "as",
+    "until",
+    "while",
+    "of",
+    "at",
+    "by",
+    "for",
+    "with",
+    "about",
+    "against",
+    "between",
+    "into",
+    "through",
+    "during",
+    "before",
+    "after",
+    "above",
+    "below",
+    "to",
+    "from",
+    "up",
+    "down",
+    "in",
+    "out",
+    "on",
+    "off",
+    "over",
+    "under",
+    "again",
+    "further",
+    "then",
+    "once",
+    "here",
+    "there",
+    "when",
+    "where",
+    "why",
+    "how",
+    "all",
+    "any",
+    "both",
+    "each",
+    "few",
+    "more",
+    "most",
+    "other",
+    "some",
+    "such",
+    "no",
+    "nor",
+    "not",
+    "only",
+    "own",
+    "same",
+    "so",
+    "than",
+    "too",
+    "very",
+    "s",
+    "t",
+    "can",
+    "will",
+    "just",
+    "don",
+    "should",
+}
+
 
 def get_files(lib_path: Path) -> list[Path]:
     files = []
@@ -51,7 +181,7 @@ def sliding_window(
             first_character_index=i,
             last_character_index=i + max_chunk_size,
             file_path=file_path,
-            terms=tokenize(" ".join([source_text[i:end_idx], file_path])),
+            terms=tokenize("\n".join([source_text[i:end_idx], file_path])),
         )
 
     return chunks
@@ -69,8 +199,13 @@ def recurcive_tree_sitter(
                 first_character_index=node.start_byte,
                 last_character_index=node.end_byte,
                 terms=tokenize(
-                    source_code[node.start_byte : node.end_byte].decode(
-                        errors="ignore"
+                    "\n".join(
+                        [
+                            file_path,
+                            source_code[
+                                node.start_byte : node.end_byte
+                            ].decode(errors="ignore"),
+                        ]
                     )
                 ),
             )
@@ -104,7 +239,14 @@ def recurcive_tree_sitter(
                     first_character_index=first_idx,
                     last_character_index=last_idx,
                     terms=tokenize(
-                        source_code[first_idx:last_idx].decode(errors="ignore")
+                        "\n".join(
+                            [
+                                file_path,
+                                source_code[first_idx:last_idx].decode(
+                                    errors="ignore"
+                                ),
+                            ]
+                        )
                     ),
                 )
                 buffer = []
@@ -120,7 +262,14 @@ def recurcive_tree_sitter(
             first_character_index=first_idx,
             last_character_index=last_idx,
             terms=tokenize(
-                source_code[first_idx:last_idx].decode(errors="ignore")
+                "\n".join(
+                    [
+                        file_path,
+                        source_code[first_idx:last_idx].decode(
+                            errors="ignore"
+                        ),
+                    ]
+                )
             ),
         )
 
@@ -129,13 +278,11 @@ def recurcive_tree_sitter(
 
 def tokenize(text: str) -> list[str]:
     words = re.findall(r"\w+", text)
-    valid_acr = []
     for word in words:
-        acr = re.split(r"(?=[A-Z])(?<=[A-Z][a-z])", word)
+        acr = re.findall(r"(?=[A-Z])(?<=[A-Z][a-z])", word)
         if len(acr) > 1:
-            valid_acr.extend(acr)
+            words.extend(acr)
         snake = re.split(r"_", word)
         if len(snake) > 1:
-            valid_acr.extend(acr)
-    words.extend(valid_acr)
-    return [word.lower for word in words]
+            words.extend(snake)
+    return [word.lower() for word in words if word.lower() not in STOP_WORDS]

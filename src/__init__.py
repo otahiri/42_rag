@@ -13,7 +13,7 @@ from .models import (
     StudentSearchResultsAndAnswer,
 )
 from .indexing import Corpus, VectorCorpus
-from .search import SemanticSearch, HybridSeach, LexicalSearch
+from .search import SemanticSearch, HybridSearch, LexicalSearch
 
 __all__ = [
     "BaseError",
@@ -31,6 +31,6 @@ __all__ = [
     "Corpus",
     "VectorCorpus",
     "SemanticSearch",
-    "HybridSeach",
+    "HybridSearch",
     "LexicalSearch",
 ]

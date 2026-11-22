@@ -1,5 +1,5 @@
-from .hybrid import HybridSeach
+from .hybrid import HybridSearch
 from .lexical import LexicalSearch
 from .semantic import SemanticSearch
 
-__all__ = ["HybridSeach", "LexicalSearch", "SemanticSearch"]
+__all__ = ["HybridSearch", "LexicalSearch", "SemanticSearch"]

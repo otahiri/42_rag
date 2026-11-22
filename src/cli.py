@@ -10,30 +10,37 @@ from src import (
     CorpusError,
     MinimalSearchResults,
     LexicalSearch,
-    SemanticSearch,
-    HybridSeach,
+    HybridSearch,
 )
-from src.indexing import corpus
 from src.models import CliError, StudentSearchResults, UnansweredQuestion
 from pathlib import Path
+
+from src.search.models import Search
+
+for lib in (
+    "httpx",
+    "httpcore",
+    "huggingface_hub",
+    "sentence_transformers",
+    "urllib3",
+    "filelock",
+    "transformers"
+):
+    logging.getLogger(lib).setLevel(logging.ERROR)
 
 
 class CLIWrapper:
     def __init__(self) -> None:
+        self.first_run: bool = True
         self.corpus: Corpus
-        self.vector_corpus: VectorCorpus
-        self.lexical_search: LexicalSearch
-        self.semantic_search: SemanticSearch
-        self.hybrid_search: HybridSeach
+        self.search_algo: Search
 
-    def load_library(self) -> None:
+    def load_library(self, search_type: str) -> None:
         self.corpus = Corpus.load_cache()
-        self.vector_corpus = VectorCorpus()
-        self.lexical_search = LexicalSearch(self.corpus)
-        self.semantic_search = SemanticSearch(self.vector_corpus, self.corpus)
-        self.hybrid_search = HybridSeach(
-            self.semantic_search, self.lexical_search, self.corpus
-        )
+        if search_type == "lexical":
+            self.search_algo = LexicalSearch(self.corpus)
+        else:
+            self.search_algo = HybridSearch(self.corpus)
 
     @staticmethod
     def check_k(k: int) -> int:
@@ -72,15 +79,14 @@ class CLIWrapper:
     def search(
         self, query: str, k: int, search_type: str = "lexical"
     ) -> MinimalSearchResults:
-        self.load_library()
+        if self.first_run:
+            self.load_library(search_type)
+            self.first_run = False
         if search_type not in ["lexical", "hybrid"]:
             raise CliError("search type is invalid")
         if not query:
             raise CliError("empty query is not vlaid")
-        if search_type == "lexical":
-            resources = self.lexical_search.score_k(query, k)
-        else:
-            resources = self.hybrid_search.score_k(query, k)
+        resources = self.search_algo.score_k(query, k)
         return MinimalSearchResults(
             question=query, retrieved_sources=resources, question_id=""
         )
@@ -98,7 +104,7 @@ class CLIWrapper:
         adapter = TypeAdapter(list[UnansweredQuestion])
         try:
             raw_dict = json.load(dataset.open("r"))
-            questions = adapter.validate_json(raw_dict["rag_questions"])
+            questions = adapter.validate_python(raw_dict["rag_questions"])
         except OSError:
             raise CliError("cannot read dataset")
         except KeyError:

@@ -1,19 +1,17 @@
 from src.indexing.corpus import Corpus
 from src import MinimalSource
 
-from .lexical import  LexicalSearch
+from .lexical import LexicalSearch
 from .semantic import SemanticSearch
 
 from .models import Search
 
 
-class HybridSeach(Search):
-    def __init__(
-            self, semantic: SemanticSearch, lexical: LexicalSearch, corpus: Corpus
-    ) -> None:
-        self.semantic = semantic
-        self.lexical = lexical
+class HybridSearch(Search):
+    def __init__(self, corpus: Corpus) -> None:
         self.corpus = corpus
+        self.lexical = LexicalSearch(corpus)
+        self.semantic = SemanticSearch(corpus)
 
     def score_k(self, query: str, k: int) -> list[MinimalSource]:
         top_k = self.get_top_k(query, k)
