@@ -37,7 +37,9 @@ class ModelInterface:
         for resource in resources:
             try:
                 resource_path = Path(resource.file_path)
-                resources_txt = resource_path.read_text()[resource.first_character_index: resource.last_character_index]
+                resources_txt = resource_path.read_text()[
+                    resource.first_character_index : resource.last_character_index
+                ]
                 current_len = (
                     self.tokenizer([resources_txt], return_tensors="pt")
                     .to(self._model.device)
@@ -53,16 +55,19 @@ class ModelInterface:
         return "\n".join(valid_resources)
 
     def answer(self, query: str, resources: list[MinimalSource]) -> str:
+        instructions = (
+            "be as precise as possible and address the question directly."
+        )
 
         dummy_resource = "Linux is an open source kernel made by the\
 famous programmer linus trovado"
-        one_shot = f"""
+        one_shot = f""" {instructions}
         <resources>{dummy_resource}</resources>
-        <query>who made Linux</query>
+        <question>who made Linux</question>
         <answer>linus trovado</answer>
         """
         base_prompt = f"""
-        <query>{query}</query>
+        <question>{query}</question>
         <answer> """
         valid_resources = self.get_valid_resources(
             one_shot, base_prompt, resources

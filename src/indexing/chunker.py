@@ -94,7 +94,7 @@ def recurcive_tree_sitter(
                         [
                             file_path.split("/")[-1].split(".")[0],
                             source_code[
-                                node.start_byte : node.end_byte
+                                node.start_byte: node.end_byte
                             ].decode(errors="ignore"),
                         ]
                     )
@@ -105,8 +105,8 @@ def recurcive_tree_sitter(
     if not children:
         return sliding_window(
             max_chunk_size,
-            file_path.split("/")[-1].split(".")[0],
-            source_code[node.start_byte : node.end_byte].decode(
+            file_path,
+            source_code[node.start_byte: node.end_byte].decode(
                 errors="ignore"
             ),
         )

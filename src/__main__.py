@@ -1,3 +1,5 @@
+"""entry point to the program"""
+
 from fire import Fire
 import sys
 
@@ -10,6 +12,11 @@ logging.basicConfig(format="%(levelname)s: %(message)s", level=logging.INFO)
 
 
 def parse_args() -> None:
+    """parse incoming argument to avoid fire crying
+
+    Raises:
+        ArgError: when receiving invalid argument
+    """
     if len(sys.argv) < 2:
         return
     valid_funcs = [
@@ -19,6 +26,7 @@ def parse_args() -> None:
         "answer",
         "answer_dataset",
         "evaluate",
+        "run_api"
     ]
     if not sys.argv[1] in valid_funcs:
         raise ArgError("invalid command")

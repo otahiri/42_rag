@@ -5,7 +5,7 @@ from pydantic import TypeAdapter, ValidationError
 from tqdm import tqdm
 from typing import cast
 
-from src.search import lexical
+from src.models import MinimalAnswer, StudentSearchResultsAndAnswer
 from .evaluate import evaluate_search_result
 from .answer import ModelInterface
 
@@ -26,6 +26,9 @@ from src import (
 from pathlib import Path
 
 from src.search.models import Search
+from fastapi import FastAPI, Form
+import uvicorn
+from typing import Any
 
 for lib in (
     "httpx",
@@ -44,7 +47,7 @@ class CLIWrapper:
         self.first_run: bool = True
         self.corpus: Corpus
         self.search_algo: Search
-        self.search_cache_path = Path("data/cache/seach_cache.json")
+        self.search_cache_path = Path("data/cache/search_cache.json")
         self.search_cache_adapter = TypeAdapter(dict[str, list[MinimalSource]])
         self.search_cache_path.parent.mkdir(parents=True, exist_ok=True)
         if not self.search_cache_path.exists():
@@ -181,12 +184,59 @@ class CLIWrapper:
 
     def answer(self, query: str, k: int, search_type: str = "lexical") -> str:
         model = ModelInterface()
-        return model.answer(query, self.search(query, k, search_type).retrieved_sources)
+        return model.answer(
+            query, self.search(query, k, search_type).retrieved_sources
+        )
 
     def answer_dataset(
         self, student_search_results_path: str, save_directory: str
     ):
-        print(student_search_results_path, save_directory)
+        student_search_res_path = Path(student_search_results_path)
+        model = ModelInterface()
+        try:
+            student_search_results: StudentSearchResults = (
+                StudentSearchResults.model_validate_json(
+                    student_search_res_path.read_text()
+                )
+            )
+        except (ValidationError, OSError):
+            raise CliError("could not load student search result")
+        student_answer_result: StudentSearchResultsAndAnswer = (
+            StudentSearchResultsAndAnswer(
+                search_results=[], k=student_search_results.k
+            )
+        )
+        for result in tqdm(student_search_results.search_results):
+            query = result.question
+            resources = result.retrieved_sources
+            student_answer_result.search_results.append(
+                MinimalAnswer(
+                    question=query,
+                    question_id=result.question_id,
+                    retrieved_sources=resources,
+                    answer=model.answer(query, resources),
+                )
+            )
+        try:
+            save_dir = Path(save_directory)
+            if save_dir.is_file():
+                raise CliError(
+                    "file detected with same name as save directory"
+                )
+            if not save_dir.exists():
+                save_dir.mkdir(parents=True)
+            save_path = save_dir / student_search_res_path.name
+            if save_path.is_dir():
+                raise CliError(
+                    "directory with same name as save file detected"
+                )
+            if not save_path.exists():
+                save_path.touch()
+            save_path.write_text(
+                student_answer_result.model_dump_json(indent=4)
+            )
+        except OSError:
+            raise CliError("could not save results")
 
     def evaluate(
         self, student_search_results_path: str, dataset_path: str
@@ -196,8 +246,8 @@ class CLIWrapper:
             rag_adapter = TypeAdapter(list[AnsweredQuestion])
             raw = json.load(Path(dataset_path).open())
             answered_questions: list[AnsweredQuestion] = (
-                    rag_adapter.validate_python(raw.get('rag_questions', []))
-                )
+                rag_adapter.validate_python(raw.get("rag_questions", []))
+            )
             rag_dataset = RagDataset(
                 rag_questions=cast(
                     list[AnsweredQuestion | UnansweredQuestion],
@@ -229,3 +279,50 @@ class CLIWrapper:
                 )
             )
         return valid_search / len(student_search_results.search_results)
+
+    def run_api(self) -> None:
+        """Run the API for the provided pipeline.
+
+        Args:
+            pipeline: The pipeline interface handling indexing, search, and
+                answer generation.
+        """
+        app = FastAPI(
+            title="RAG_API", description="an api entry point for rag system"
+        )
+
+        @app.post("/search")
+        def search(
+            query: str = Form(...),
+            k: int = Form(1),
+            search_type: str = Form("lexical"),
+        ) -> Any:
+            """Search the indexed library through the API.
+
+            Args:
+                query: The query to search for.
+                k: The number of results to return.
+                search_type: The search strategy; defaults to lexical search.
+
+            Returns:
+                MinimalSearchResults object
+            """
+            return self.search(query, k, search_type)
+
+        @app.post("/answer")
+        def answer(
+            query: str = Form(...),
+            k: int = Form(1),
+        ) -> Any:
+            """Answer a query through the API.
+
+            Args:
+                query: The query to answer.
+                k: The number of results to retrieve for context.
+
+            Returns:
+                A MinimalAnswer object
+            """
+            return self.answer(query, k)
+
+        uvicorn.run(app)

@@ -1,3 +1,5 @@
+"""model used to expose lower level imports to higher"""
+
 from .models import (
     BaseError,
     ArgError,
