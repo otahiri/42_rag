@@ -181,7 +181,14 @@ def sliding_window(
             first_character_index=i,
             last_character_index=i + max_chunk_size,
             file_path=file_path,
-            terms=tokenize("\n".join([source_text[i:end_idx], file_path])),
+            terms=tokenize(
+                "\n".join(
+                    [
+                        source_text[i:end_idx],
+                        file_path.split("/")[-1],
+                    ]
+                )
+            ),
         )
 
     return chunks
@@ -214,7 +221,7 @@ def recurcive_tree_sitter(
     if not children:
         return sliding_window(
             max_chunk_size,
-            file_path,
+            file_path.split("/")[-1],
             source_code[node.start_byte : node.end_byte].decode(
                 errors="ignore"
             ),
@@ -233,7 +240,7 @@ def recurcive_tree_sitter(
             new_len = child.end_byte - buffer[0].start_byte
             if new_len > max_chunk_size:
                 first_idx = buffer[0].start_byte
-                last_idx = buffer[-1].start_byte
+                last_idx = buffer[-1].end_byte
                 chunks[str(uuid4())] = MinimalSource(
                     file_path=file_path,
                     first_character_index=first_idx,
@@ -241,7 +248,7 @@ def recurcive_tree_sitter(
                     terms=tokenize(
                         "\n".join(
                             [
-                                file_path,
+                                file_path.split("/")[-1],
                                 source_code[first_idx:last_idx].decode(
                                     errors="ignore"
                                 ),
@@ -256,7 +263,7 @@ def recurcive_tree_sitter(
     if buffer:
         new_len = child.end_byte - buffer[0].start_byte
         first_idx = buffer[0].start_byte
-        last_idx = buffer[-1].start_byte
+        last_idx = buffer[-1].end_byte
         chunks[str(uuid4())] = MinimalSource(
             file_path=file_path,
             first_character_index=first_idx,
@@ -264,7 +271,7 @@ def recurcive_tree_sitter(
             terms=tokenize(
                 "\n".join(
                     [
-                        file_path,
+                        file_path.split("/")[-1],
                         source_code[first_idx:last_idx].decode(
                             errors="ignore"
                         ),
@@ -279,7 +286,7 @@ def recurcive_tree_sitter(
 def tokenize(text: str) -> list[str]:
     words = re.findall(r"\w+", text)
     for word in words:
-        acr = re.findall(r"(?=[A-Z])(?<=[A-Z][a-z])", word)
+        acr = re.split(r"(?=[A-Z])(?<=[A-Z][a-z])", word)
         if len(acr) > 1:
             words.extend(acr)
         snake = re.split(r"_", word)

@@ -49,7 +49,8 @@ class Corpus(BaseModel):
     inverted_index: dict[str, set[str]] = Field(default_factory=dict)
     cache_path: Path = Path("data/processed/corpus.json")
     term_freq: dict = Field(default_factory=dict)
-    average_dl: float = 0.0
+    doc_ln: dict = Field(default_factory=dict)
+
     max_chunk_size: int
 
     @classmethod
@@ -75,9 +76,11 @@ class Corpus(BaseModel):
             word: self.calculate_tf_idf(word)
             for word in self.inverted_index.keys()
         }
-        self.average_dl = sum(
+        average_dl = sum(
             len(chunk.terms) for chunk in self.chunks.values()
         ) / len(self.chunks)
+        for key, chunk in self.chunks.items():
+            self.doc_ln[key] = len(chunk.terms) / average_dl
 
     def save(
         self,
