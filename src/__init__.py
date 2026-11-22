@@ -14,6 +14,7 @@ from .models import (
 )
 from .indexing import Corpus, VectorCorpus
 from .search import SemanticSearch, HybridSearch, LexicalSearch
+from .evaluate import evaluate_search_result
 
 __all__ = [
     "BaseError",
@@ -33,4 +34,5 @@ __all__ = [
     "SemanticSearch",
     "HybridSearch",
     "LexicalSearch",
+    "evaluate_search_result",
 ]

@@ -1,8 +1,10 @@
 import logging
 
 import json
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from tqdm import tqdm
+from typing import cast
+from .evaluate import evaluate_search_result
 
 from src import (
     Corpus,
@@ -11,8 +13,13 @@ from src import (
     MinimalSearchResults,
     LexicalSearch,
     HybridSearch,
+    CliError,
+    MinimalSource,
+    StudentSearchResults,
+    UnansweredQuestion,
+    RagDataset,
+    AnsweredQuestion,
 )
-from src.models import CliError, StudentSearchResults, UnansweredQuestion
 from pathlib import Path
 
 from src.search.models import Search
@@ -24,7 +31,7 @@ for lib in (
     "sentence_transformers",
     "urllib3",
     "filelock",
-    "transformers"
+    "transformers",
 ):
     logging.getLogger(lib).setLevel(logging.ERROR)
 
@@ -34,6 +41,26 @@ class CLIWrapper:
         self.first_run: bool = True
         self.corpus: Corpus
         self.search_algo: Search
+        self.search_cache_path = Path("data/cache/seach_cache.json")
+        self.search_cache_adapter = TypeAdapter(dict[str, list[MinimalSource]])
+        self.search_cache_path.parent.mkdir(parents=True, exist_ok=True)
+        if not self.search_cache_path.exists():
+            self.search_cache_path.touch(exist_ok=True)
+            self.search_cache_path.write_text("{}")
+        try:
+            self.search_cache: dict[str, list[MinimalSource]] = (
+                self.search_cache_adapter.validate_json(
+                    self.search_cache_path.read_bytes()
+                )
+            )
+        except ValidationError:
+            logging.warning("invalid cache file resetting cache")
+            self.search_cache_path.unlink(missing_ok=True)
+            self.search_cache_path.touch(exist_ok=True)
+            self.search_cache_path.write_text("{}")
+            self.search_cache = self.search_cache_adapter.validate_json(
+                self.search_cache_path.read_bytes()
+            )
 
     def load_library(self, search_type: str) -> None:
         self.corpus = Corpus.load_cache()
@@ -69,6 +96,7 @@ class CLIWrapper:
         return max_chunk_size
 
     def index(self, max_chunk_size: int, search_type: str = "lexical"):
+        self.search_cache_path.unlink(missing_ok=True)
         if search_type not in ["lexical", "hybrid"]:
             raise CorpusError("search type is invalid")
         self.corpus = Corpus.build_refresh(max_chunk_size=max_chunk_size)
@@ -76,9 +104,33 @@ class CLIWrapper:
             self.vector_corpus = VectorCorpus()
             self.vector_corpus.sync_db(self.corpus)
 
+    def cache_search(
+        self,
+        query: str,
+        k: int,
+        search_type: str,
+        resources: list[MinimalSource],
+    ) -> None:
+        try:
+            self.search_cache[" ".join([query, str(k), search_type])] = (
+                resources
+            )
+            self.search_cache_path.write_bytes(
+                self.search_cache_adapter.dump_json(self.search_cache)
+            )
+        except OSError:
+            logging.warning("could not save cached search results")
+
     def search(
         self, query: str, k: int, search_type: str = "lexical"
     ) -> MinimalSearchResults:
+        current_key = " ".join([query, str(k), search_type])
+        if current_key in self.search_cache.keys():
+            return MinimalSearchResults(
+                question=query,
+                retrieved_sources=self.search_cache[current_key],
+                question_id="",
+            )
         if self.first_run:
             self.load_library(search_type)
             self.first_run = False
@@ -87,6 +139,8 @@ class CLIWrapper:
         if not query:
             raise CliError("empty query is not vlaid")
         resources = self.search_algo.score_k(query, k)
+        self.cache_search(query, k, search_type, resources)
+        self.search_cache_path
         return MinimalSearchResults(
             question=query, retrieved_sources=resources, question_id=""
         )
@@ -119,8 +173,8 @@ class CLIWrapper:
             save_dir.mkdir(parents=True, exist_ok=True)
             save_path = save_dir / dataset.name
             save_path.write_text(results.model_dump_json(indent=4))
-        except OSError:
-            CliError("could not save results")
+        except Exception:
+            raise CliError("could not save results")
 
     def answer(self, query: str, k: int):
         print(query, k)
@@ -130,5 +184,44 @@ class CLIWrapper:
     ):
         print(student_search_results_path, save_directory)
 
-    def evaluate(self, student_search_results_path: str, dataset_path: str):
-        print(student_search_results_path, dataset_path)
+    def evaluate(
+        self, student_search_results_path: str, dataset_path: str
+    ) -> float:
+        valid_search = 0
+        try:
+            rag_adapter = TypeAdapter(list[AnsweredQuestion])
+            raw = json.load(Path(dataset_path).open())
+            answered_questions: list[AnsweredQuestion] = (
+                    rag_adapter.validate_python(raw.get('rag_questions', []))
+                )
+            rag_dataset = RagDataset(
+                rag_questions=cast(
+                    list[AnsweredQuestion | UnansweredQuestion],
+                    answered_questions,
+                )
+            )
+        except (OSError, ValidationError, KeyError):
+            raise CliError("could not load ground truth")
+        try:
+            student_search_results = StudentSearchResults.model_validate_json(
+                Path(student_search_results_path).read_text()
+            )
+        except (OSError, ValidationError):
+            raise CliError("could not load ground truth")
+
+        for question_result in tqdm(student_search_results.search_results):
+            try:
+                ground_truth = next(
+                    truth
+                    for truth in rag_dataset.rag_questions
+                    if truth.question_id == question_result.question_id
+                )
+            except StopIteration:
+                CliError("could not find question")
+            valid_search += int(
+                evaluate_search_result(
+                    question_result.retrieved_sources,
+                    cast(AnsweredQuestion, ground_truth).sources,
+                )
+            )
+        return valid_search / len(student_search_results.search_results)

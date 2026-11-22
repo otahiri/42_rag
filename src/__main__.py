@@ -32,6 +32,7 @@ if __name__ == "__main__":
         Fire(CLIWrapper())
     except BaseError as error:
         error()
-
+        exit(1)
     # except Exception as error:
-    #     logging.log(logging.ERROR, error)
+    #     logging.error(error)
+    #     exit(1)

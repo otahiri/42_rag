@@ -29,7 +29,7 @@ class MinimalSource(BaseModel):
     file_path: str
     first_character_index: int
     last_character_index: int
-    terms: list[str]
+    terms: list[str] = Field(default_factory=list)
 
 
 class UnansweredQuestion(BaseModel):
