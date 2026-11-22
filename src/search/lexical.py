@@ -20,7 +20,9 @@ class LexicalSearch(Search):
         terms = tokenize(query)
         valid_chunks: set[str] = set()
         for term in terms:
-            valid_chunks = valid_chunks.union(self.corpus.inverted_index.get(term, set()))
+            valid_chunks = valid_chunks.union(
+                self.corpus.inverted_index.get(term, set())
+            )
         return {
             key: self.query_score(terms, self.corpus.chunks[key].terms, key)
             for key in valid_chunks
@@ -39,7 +41,7 @@ class LexicalSearch(Search):
         idf = self.corpus.tf_idf[word]
         numerator = self.corpus.term_freq[chunk_id][word] * (self.k + 1)
         denomenator = self.corpus.term_freq[chunk_id][word] + self.k * (
-            1 - self.b + self.b * self.corpus.doc_ln[chunk_id]
+            self.corpus.doc_ln[chunk_id]
         )
 
         return idf * (numerator / denomenator)

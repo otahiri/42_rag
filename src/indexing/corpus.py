@@ -80,7 +80,9 @@ class Corpus(BaseModel):
             len(chunk.terms) for chunk in self.chunks.values()
         ) / len(self.chunks)
         for key, chunk in self.chunks.items():
-            self.doc_ln[key] = len(chunk.terms) / average_dl
+            self.doc_ln[key] = (
+                1 - 0.75 + 0.75 * (len(chunk.terms) / average_dl)
+            )
 
     def save(
         self,
