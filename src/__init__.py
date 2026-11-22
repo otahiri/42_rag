@@ -1,4 +1,8 @@
-"""model used to expose lower level imports to higher"""
+"""Public package interface for the RAG system.
+
+This module exposes corpus, retrieval, evaluation, and Pydantic data models
+to callers that do not need to know about their internal package layout.
+"""
 
 from .models import (
     BaseError,

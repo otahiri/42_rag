@@ -1,4 +1,4 @@
-import logging
+"""Chroma vector index and Sentence Transformer embedding support."""
 
 import chromadb
 from chromadb.api.types import EmbeddingFunction, Documents
@@ -11,22 +11,24 @@ from src.indexing.corpus import Corpus
 
 
 class OptimizedEmbedder(EmbeddingFunction):
-    """generate embeddings with a reusable sentence-transformer model.
+    """Generate embeddings with a reusable Sentence Transformer model.
+
     Attributes:
-        model: embeddin
+        model: Loaded Sentence Transformer embedding model.
     """
 
     def __init__(self) -> None:
+        """Load the MiniLM embedding model."""
         self.model = SentenceTransformer("all-MiniLM-L6-v2")
 
     def __call__(self, input: Documents) -> Any:
-        """generate embedding for input
+        """Generate embeddings for input documents.
 
         Args:
-            input: list of strings
+            input: Documents to embed.
 
         Returns:
-            the output vector
+            Dense embedding vectors.
         """
         embeddings = self.model.encode(
             input, batch_size=4, show_progress_bar=False
@@ -35,20 +37,26 @@ class OptimizedEmbedder(EmbeddingFunction):
 
 
 class VectorCorpus:
-    """corpus handeling vector database and querying
+    """Persistent Chroma corpus for semantic vector search.
 
     Attributes:
-        client: presistent client to make the collection
-        collection: the database collection
+        client: Persistent Chroma client.
+        collection: Vector collection containing corpus chunks.
     """
 
     def __init__(self) -> None:
+        """Open or create the persistent semantic corpus collection."""
         self.client = chromadb.PersistentClient("./data/chroma")
         self.collection: Collection = self.client.get_or_create_collection(
             "semantic_corpus", embedding_function=OptimizedEmbedder()
         )
 
     def sync_db(self, corpus: Corpus) -> None:
+        """Synchronize the vector collection with a corpus index.
+
+        Args:
+            corpus: Corpus whose current chunk IDs and text should be indexed.
+        """
         existing_ids = set(self.collection.get(include=[])["ids"])
         wanted = set(corpus.chunks)
         stale_chunks = list(existing_ids - wanted)
@@ -77,6 +85,15 @@ class VectorCorpus:
                 )
 
     def get_top_x(self, query: str, count: int = 10000) -> dict:
+        """Retrieve vector-similarity matches for a query.
+
+        Args:
+            query: Search query text.
+            count: Maximum number of results to request.
+
+        Returns:
+            Mapping of chunk identifiers to similarity distances.
+        """
         if not self.collection.count():
             return dict()
         res = self.collection.query(query_texts=[query], n_results=count)

@@ -1,3 +1,5 @@
+"""File discovery, text chunking, and tokenization utilities."""
+
 from pathlib import Path
 from uuid import uuid4
 
@@ -22,6 +24,17 @@ STOP_WORDS = {
 
 
 def get_files(lib_path: Path) -> list[Path]:
+    """Find supported source files below a library directory.
+
+    Args:
+        lib_path: Root directory to search.
+
+    Returns:
+        Supported Python, Markdown, and text file paths.
+
+    Raises:
+        CorpusError: If the library directory does not exist.
+    """
     files = []
     if not lib_path.exists():
         raise CorpusError("repository path does not exist")
@@ -34,6 +47,15 @@ def get_files(lib_path: Path) -> list[Path]:
 def chunk_markdown(
     file_path: Path, max_chunk_size: int
 ) -> dict[str, MinimalSource]:
+    """Chunk a Markdown or text file using sliding windows.
+
+    Args:
+        file_path: Path to the source file.
+        max_chunk_size: Maximum character length of each chunk.
+
+    Returns:
+        Mapping of generated chunk IDs to source spans.
+    """
     chunks = sliding_window(
         max_chunk_size, file_path.as_posix(), file_path.read_text()
     )
@@ -43,6 +65,16 @@ def chunk_markdown(
 def chunk_python(
     file_path: Path, max_chunk_size: int, parser: Parser
 ) -> dict[str, MinimalSource]:
+    """Chunk Python source using syntax-aware Tree-sitter boundaries.
+
+    Args:
+        file_path: Path to the Python source file.
+        max_chunk_size: Maximum character length of each chunk.
+        parser: Tree-sitter parser configured for Python.
+
+    Returns:
+        Mapping of generated chunk IDs to source spans.
+    """
     tree = parser.parse(file_path.read_bytes())
     chunks = recurcive_tree_sitter(
         file_path.as_posix(),
@@ -56,6 +88,16 @@ def chunk_python(
 def sliding_window(
     max_chunk_size: int, file_path: str, source_text: str
 ) -> dict[str, MinimalSource]:
+    """Split text into overlapping fixed-size character windows.
+
+    Args:
+        max_chunk_size: Maximum character length of each window.
+        file_path: Path associated with the source text.
+        source_text: Full text to split.
+
+    Returns:
+        Mapping of generated chunk IDs to source spans.
+    """
     chunks: dict[str, MinimalSource] = dict()
     overlap = max_chunk_size // 3
     for i in range(0, len(source_text), max_chunk_size - overlap):
@@ -81,6 +123,17 @@ def sliding_window(
 def recurcive_tree_sitter(
     file_path: str, max_chunk_size: int, node: Node, source_code: bytes
 ) -> dict[str, MinimalSource]:
+    """Recursively divide a Tree-sitter subtree into size-bounded chunks.
+
+    Args:
+        file_path: Path associated with the source code.
+        max_chunk_size: Maximum character length of each chunk.
+        node: Current syntax tree node.
+        source_code: Full source bytes.
+
+    Returns:
+        Mapping of generated chunk IDs to source spans.
+    """
     chunks: dict[str, MinimalSource] = dict()
     node_len = node.end_byte - node.start_byte
     if node_len <= max_chunk_size:
@@ -168,6 +221,14 @@ def recurcive_tree_sitter(
 
 
 def tokenize(text: str) -> list[str]:
+    """Normalize text into lowercase, stop-word-free search terms.
+
+    Args:
+        text: Text to tokenize.
+
+    Returns:
+        Normalized words and identifier components.
+    """
     words = re.findall(r"\w+", text)
     for word in words:
         acr = re.split(r"(?=[A-Z])(?<=[A-Z][a-z])", word)

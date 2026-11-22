@@ -1,4 +1,4 @@
-"""entry point to the program"""
+"""Command-line entry point for the RAG application."""
 
 from fire import Fire
 import sys
@@ -12,10 +12,10 @@ logging.basicConfig(format="%(levelname)s: %(message)s", level=logging.INFO)
 
 
 def parse_args() -> None:
-    """parse incoming argument to avoid fire crying
+    """Validate command-line arguments before invoking Python Fire.
 
     Raises:
-        ArgError: when receiving invalid argument
+        ArgError: If the command is unknown or interactive mode is requested.
     """
     if len(sys.argv) < 2:
         return
@@ -41,6 +41,6 @@ if __name__ == "__main__":
     except BaseError as error:
         error()
         exit(1)
-    # except Exception as error:
-    #     logging.error(error)
-    #     exit(1)
+    except Exception as error:
+        logging.error(error)
+        exit(1)

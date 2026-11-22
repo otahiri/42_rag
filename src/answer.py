@@ -1,15 +1,17 @@
+"""Answer generation with the Qwen causal language model."""
+
 from pathlib import Path
 import logging
-import re
-
 from src import MinimalSource
 from src.models import CliError
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel
-from src import MinimalAnswer
 
 
 class ModelInterface:
+    """Load Qwen and generate answers grounded in retrieved sources."""
+
     def __init__(self) -> None:
+        """Load the default model and tokenizer."""
         self._model: PreTrainedModel = AutoModelForCausalLM.from_pretrained(
             "Qwen/Qwen3-0.6B"
         )
@@ -20,6 +22,19 @@ class ModelInterface:
     def get_valid_resources(
         self, one_shot: str, base_prompt: str, resources: list[MinimalSource]
     ) -> str:
+        """Build a source context that fits in the model context window.
+
+        Args:
+            one_shot: Example prompt and answer used for one-shot formatting.
+            base_prompt: Prompt text containing the user's question.
+            resources: Candidate source spans.
+
+        Returns:
+            Newline-separated source text that fits the token budget.
+
+        Raises:
+            CliError: If the resources exceed the context length.
+        """
         one_shot_len = (
             self.tokenizer([one_shot], return_tensors="pt")
             .to(self._model.device)
@@ -36,9 +51,11 @@ class ModelInterface:
         total_len = one_shot_len + base_prompt_len
         for resource in resources:
             try:
+                start_idx = resource.first_character_index
+                end_idx = resource.last_character_index
                 resource_path = Path(resource.file_path)
                 resources_txt = resource_path.read_text()[
-                    resource.first_character_index : resource.last_character_index
+                    start_idx: end_idx
                 ]
                 current_len = (
                     self.tokenizer([resources_txt], return_tensors="pt")
@@ -55,6 +72,15 @@ class ModelInterface:
         return "\n".join(valid_resources)
 
     def answer(self, query: str, resources: list[MinimalSource]) -> str:
+        """Generate an answer for a query using retrieved source context.
+
+        Args:
+            query: User question.
+            resources: Retrieved source spans.
+
+        Returns:
+            Generated answer text.
+        """
         instructions = (
             "be as precise as possible and address the question directly."
         )
@@ -90,4 +116,4 @@ famous programmer linus trovado"
         answer = self.tokenizer.decode(
             tensors[0][input_len:], skip_special_tokens=True
         )
-        return answer.replace("</answer>", "").strip()
+        return str(answer.replace("</answer>", "").strip())

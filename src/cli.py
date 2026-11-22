@@ -1,3 +1,5 @@
+"""Python Fire CLI and FastAPI interface for the RAG pipeline."""
+
 import logging
 
 import json
@@ -43,7 +45,12 @@ for lib in (
 
 
 class CLIWrapper:
+    """
+    Coordinate indexing, retrieval, answer generation, evaluation, and API use.
+    """
+
     def __init__(self) -> None:
+        """Initialize the CLI wrapper and load or create the search cache."""
         self.first_run: bool = True
         self.corpus: Corpus
         self.search_algo: Search
@@ -69,6 +76,11 @@ class CLIWrapper:
             )
 
     def load_library(self, search_type: str) -> None:
+        """Load the corpus and construct the requested search algorithm.
+
+        Args:
+            search_type: Retrieval mode, either lexical or hybrid.
+        """
         self.corpus = Corpus.load_cache()
         if search_type == "lexical":
             self.search_algo = LexicalSearch(self.corpus)
@@ -77,6 +89,17 @@ class CLIWrapper:
 
     @staticmethod
     def check_k(k: int) -> int:
+        """Validate a requested number of search results.
+
+        Args:
+            k: Requested result count.
+
+        Returns:
+            Valid integer result count.
+
+        Raises:
+            CliError: If k cannot be converted to an integer.
+        """
         try:
             k = int(k)
         except ValueError:
@@ -90,6 +113,17 @@ class CLIWrapper:
 
     @staticmethod
     def check_max_size(max_chunk_size: int) -> int:
+        """Validate a requested maximum chunk size.
+
+        Args:
+            max_chunk_size: Requested character size.
+
+        Returns:
+            Valid chunk size.
+
+        Raises:
+            CliError: If the size cannot be converted to an integer.
+        """
         try:
             max_chunk_size = int(max_chunk_size)
         except ValueError:
@@ -101,7 +135,16 @@ class CLIWrapper:
             return 2000
         return max_chunk_size
 
-    def index(self, max_chunk_size: int, search_type: str = "lexical"):
+    def index(self, max_chunk_size: int, search_type: str = "lexical") -> None:
+        """Build or refresh the corpus and optional semantic index.
+
+        Args:
+            max_chunk_size: Maximum character size for source chunks.
+            search_type: Index type, either lexical or hybrid.
+
+        Raises:
+            CorpusError: If search_type is invalid.
+        """
         self.search_cache_path.unlink(missing_ok=True)
         if search_type not in ["lexical", "hybrid"]:
             raise CorpusError("search type is invalid")
@@ -117,6 +160,14 @@ class CLIWrapper:
         search_type: str,
         resources: list[MinimalSource],
     ) -> None:
+        """Persist one search query and its source results.
+
+        Args:
+            query: Search query text.
+            k: Number of requested results.
+            search_type: Retrieval algorithm used.
+            resources: Retrieved source spans.
+        """
         try:
             self.search_cache[" ".join([query, str(k), search_type])] = (
                 resources
@@ -130,6 +181,19 @@ class CLIWrapper:
     def search(
         self, query: str, k: int, search_type: str = "lexical"
     ) -> MinimalSearchResults:
+        """Search the indexed corpus for one query.
+
+        Args:
+            query: Search query text.
+            k: Number of requested results.
+            search_type: Retrieval algorithm, either lexical or hybrid.
+
+        Returns:
+            Search result containing the query and retrieved sources.
+
+        Raises:
+            CliError: If the query or search mode is invalid.
+        """
         current_key = " ".join([query, str(k), search_type])
         if current_key in self.search_cache.keys():
             return MinimalSearchResults(
@@ -158,6 +222,17 @@ class CLIWrapper:
         save_directory: str,
         search_type: str = "lexical",
     ) -> None:
+        """Search all questions in a JSON dataset and write the results.
+
+        Args:
+            dataset_path: Path to the unanswered-question dataset.
+            k: Number of sources requested per question.
+            save_directory: Directory for the result JSON file.
+            search_type: Retrieval algorithm, either lexical or hybrid.
+
+        Raises:
+            CliError: If the dataset or output cannot be handled.
+        """
         dataset = Path(dataset_path)
         if not dataset.exists():
             raise CliError("dataset does not exist")
@@ -183,6 +258,19 @@ class CLIWrapper:
             raise CliError("could not save results")
 
     def answer(self, query: str, k: int, search_type: str = "lexical") -> str:
+        """Retrieve context and generate an answer for one query.
+
+        Args:
+            query: User question.
+            k: Number of sources to retrieve.
+            search_type: Retrieval algorithm, either lexical or hybrid.
+
+        Returns:
+            Generated answer text.
+        """
+        k = self.check_k(k)
+        if not query:
+            raise CliError("query empty")
         model = ModelInterface()
         return model.answer(
             query, self.search(query, k, search_type).retrieved_sources
@@ -190,7 +278,16 @@ class CLIWrapper:
 
     def answer_dataset(
         self, student_search_results_path: str, save_directory: str
-    ):
+    ) -> None:
+        """Generate answers for a dataset of existing search results.
+
+        Args:
+            student_search_results_path: Path to a StudentSearchResults file.
+            save_directory: Directory for the answer result JSON file.
+
+        Raises:
+            CliError: If input or output files cannot be handled.
+        """
         student_search_res_path = Path(student_search_results_path)
         model = ModelInterface()
         try:
@@ -241,6 +338,18 @@ class CLIWrapper:
     def evaluate(
         self, student_search_results_path: str, dataset_path: str
     ) -> float:
+        """Calculate local answerable-source recall for student search results.
+
+        Args:
+            student_search_results_path: Path to the student search JSON.
+            dataset_path: Path to the ground-truth answered dataset.
+
+        Returns:
+            Fraction of questions with at least 1 matching ground-truth source.
+
+        Raises:
+            CliError: If input datasets or search results cannot be loaded.
+        """
         valid_search = 0
         try:
             rag_adapter = TypeAdapter(list[AnsweredQuestion])
@@ -281,12 +390,7 @@ class CLIWrapper:
         return valid_search / len(student_search_results.search_results)
 
     def run_api(self) -> None:
-        """Run the API for the provided pipeline.
-
-        Args:
-            pipeline: The pipeline interface handling indexing, search, and
-                answer generation.
-        """
+        """Run the local FastAPI server for search and answer operations."""
         app = FastAPI(
             title="RAG_API", description="an api entry point for rag system"
         )

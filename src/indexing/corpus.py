@@ -1,4 +1,4 @@
-"""corpus model containing all the tools the corpus needs"""
+"""Corpus model for indexing, caching, and lexical index statistics."""
 
 from functools import lru_cache
 
@@ -56,8 +56,12 @@ class Corpus(BaseModel):
     @classmethod
     def build_refresh(cls, max_chunk_size: int) -> "Corpus":
         """load cached corpus or create new one
+
+        Args:
+            max_chunk_size: Maximum character size for each source chunk.
+
         Returns:
-            the corpus object
+            Refreshed corpus object.
         """
         fresh = cls(max_chunk_size=max_chunk_size)
         try:
@@ -71,6 +75,9 @@ class Corpus(BaseModel):
         return corpus
 
     def finalize(self) -> None:
+        """
+        Rebuild terms frequency, inverse document frequencies, and length data.
+        """
         self.set_terms_info()
         self.tf_idf = {
             word: self.calculate_tf_idf(word)
@@ -87,6 +94,11 @@ class Corpus(BaseModel):
     def save(
         self,
     ) -> None:
+        """Persist the corpus to its configured JSON cache path.
+
+        Raises:
+            CorpusError: If the cache cannot be written.
+        """
         try:
             self.cache_path.write_text(self.model_dump_json())
         except OSError:
@@ -96,13 +108,16 @@ class Corpus(BaseModel):
     def load_cache(
         cls, cache_path: str = "data/processed/corpus.json"
     ) -> "Corpus":
-        """load the cached corpus
+        """Load a cached corpus from JSON.
+
+        Args:
+            cache_path: Path to the serialized corpus.
 
         Returns:
-            loaded CorpusCache object
+            Loaded and validated corpus object.
 
         Raises:
-            CorpusError: when cached does not exist or not valid
+            CorpusError: If the cache path or JSON is invalid.
         """
         cache = Path(cache_path)
         if cache.exists():
@@ -115,7 +130,7 @@ class Corpus(BaseModel):
         raise CorpusError("cache path does not exists")
 
     def set_terms_info(self) -> None:
-        """set term frequncy and inverted index for each term"""
+        """Build term frequencies and the inverted term index."""
         self.inverted_index = dict()
         self.term_freq = dict()
         for key, chunk in self.chunks.items():
@@ -125,10 +140,10 @@ class Corpus(BaseModel):
             self.term_freq[key] = dict(Counter(chunk.terms))
 
     def index_lib(self) -> Self:
-        """index library fresh
+        """Index every supported source file in the library.
 
         Returns:
-            indexed library aka corpus object
+            Freshly indexed corpus object.
         """
         parser = Parser(Language(tspy()))
         for file in tqdm(get_files(self.lib_path)):
@@ -136,17 +151,22 @@ class Corpus(BaseModel):
         return self
 
     def copy_fields(self, cached: "Corpus") -> None:
+        """Copy all Pydantic field values from a cached corpus.
+
+        Args:
+            cached: Previously indexed corpus.
+        """
         for field in type(self).model_fields:
             setattr(self, field, getattr(cached, field))
 
     def check_cached_files(self, cached: "Corpus") -> "Corpus":
-        """check cached files and terminate old useless files
+        """Refresh only files whose hash or chunk size has changed.
 
         Args:
-            cached: cached corpus object containing old info
+            cached: Previously indexed corpus.
 
         Returns:
-            valid corpus object
+            Refreshed corpus object.
         """
         if cached.max_chunk_size != self.max_chunk_size:
             return self.index_lib()
@@ -165,6 +185,12 @@ class Corpus(BaseModel):
         return self
 
     def index_file(self, file: Path, parser: Parser) -> None:
+        """Index one supported file and update its file metadata.
+
+        Args:
+            file: Source file to index.
+            parser: Tree-sitter parser for Python source.
+        """
         try:
             if file.suffix == ".py":
                 chunks = chunk_python(file, self.max_chunk_size, parser)
@@ -184,18 +210,37 @@ class Corpus(BaseModel):
         self.file_hash[file.as_posix()] = sha256(file.read_bytes()).hexdigest()
 
     def read_txt(self, chunk: MinimalSource) -> str:
+        """Read the exact character span represented by a source chunk.
+
+        Args:
+            chunk: Source span to read.
+
+        Returns:
+            Text contained by the source span.
+
+        Raises:
+            CorpusError: If the source file cannot be read.
+        """
         text = ""
         try:
             full_text = self._file_text(chunk.file_path)
             if full_text:
                 text = full_text[
-                    chunk.first_character_index : chunk.last_character_index
+                    chunk.first_character_index: chunk.last_character_index
                 ]
         except OSError:
             raise CorpusError("could not read file")
         return text
 
     def calculate_tf_idf(self, word: str) -> float:
+        """Calculate inverse document frequency for a term.
+
+        Args:
+            word: Term to score.
+
+        Returns:
+            Smoothed inverse document-frequency value.
+        """
         numerator = len(self.chunks) - len(self.inverted_index[word]) + 0.5
         denominator = len(self.inverted_index[word]) + 0.5
         return math.log((numerator / denominator) + 1)
@@ -203,6 +248,14 @@ class Corpus(BaseModel):
     @staticmethod
     @lru_cache(maxsize=64)
     def _file_text(file_path: str) -> str:
+        """Read and cache source-file text.
+
+        Args:
+            file_path: Path to the source file.
+
+        Returns:
+            File contents, or an empty string when the file is absent.
+        """
         file = Path(file_path)
         if file.exists():
             return file.read_text()
