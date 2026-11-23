@@ -104,7 +104,7 @@ class CLIWrapper:
             k = int(k)
         except ValueError:
             raise CliError("k is not valid int")
-        if 0 < k > 10:
+        if 1 > k or k > 10:
             logging.warning(
                 "k can't be less than 1 or more than 10 using default value"
             )
@@ -128,7 +128,7 @@ class CLIWrapper:
             max_chunk_size = int(max_chunk_size)
         except ValueError:
             raise CliError("k is not valid int")
-        if 500 < max_chunk_size > 2000:
+        if 500 > max_chunk_size or max_chunk_size > 2000:
             logging.warning(
                 "size can't be less than 500 or more than 2k using default"
             )
@@ -194,6 +194,7 @@ class CLIWrapper:
         Raises:
             CliError: If the query or search mode is invalid.
         """
+        k = self.check_k(k)
         current_key = " ".join([query, str(k), search_type])
         if current_key in self.search_cache.keys():
             return MinimalSearchResults(
@@ -233,6 +234,7 @@ class CLIWrapper:
         Raises:
             CliError: If the dataset or output cannot be handled.
         """
+        k = self.check_k(k)
         dataset = Path(dataset_path)
         if not dataset.exists():
             raise CliError("dataset does not exist")
@@ -371,6 +373,8 @@ class CLIWrapper:
             )
         except (OSError, ValidationError):
             raise CliError("could not load ground truth")
+        if not len(student_search_results.search_results):
+            raise CliError("student search is empty")
 
         for question_result in tqdm(student_search_results.search_results):
             try:
@@ -380,7 +384,7 @@ class CLIWrapper:
                     if truth.question_id == question_result.question_id
                 )
             except StopIteration:
-                CliError("could not find question")
+                raise CliError("could not find question")
             valid_search += int(
                 evaluate_search_result(
                     question_result.retrieved_sources,

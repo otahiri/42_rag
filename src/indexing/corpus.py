@@ -78,6 +78,8 @@ class Corpus(BaseModel):
         """
         Rebuild terms frequency, inverse document frequencies, and length data.
         """
+        if not len(self.chunks):
+            raise CorpusError("empty chunks")
         self.set_terms_info()
         self.tf_idf = {
             word: self.calculate_tf_idf(word)
@@ -100,6 +102,7 @@ class Corpus(BaseModel):
             CorpusError: If the cache cannot be written.
         """
         try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             self.cache_path.write_text(self.model_dump_json())
         except OSError:
             raise CorpusError("could not save corpus")
@@ -159,6 +162,27 @@ class Corpus(BaseModel):
         for field in type(self).model_fields:
             setattr(self, field, getattr(cached, field))
 
+    def purge_old(self, files: list) -> None:
+        """purge old files
+
+        Args:
+            files: list of all files in data/raw
+        """
+        current_files = [file.as_posix() for file in files]
+        for file in list(self.file_lookup):
+            if file not in current_files:
+                self.purge_file(file)
+
+    def purge_file(self, file: str) -> None:
+        """delete stale file
+
+        Args:
+            file: old file path
+        """
+        for chunk in self.file_lookup.pop(file, []):
+            self.chunks.pop(chunk, None)
+        self.file_hash.pop(file, None)
+
     def check_cached_files(self, cached: "Corpus") -> "Corpus":
         """Refresh only files whose hash or chunk size has changed.
 
@@ -172,7 +196,9 @@ class Corpus(BaseModel):
             return self.index_lib()
         parser = Parser(Language(tspy()))
         self.copy_fields(cached)
-        for file in tqdm(get_files(self.lib_path)):
+        files = get_files(self.lib_path)
+        self.purge_old(files)
+        for file in tqdm(files):
             old_hash = self.file_hash.get(file.as_posix(), "")
             if not old_hash:
                 self.index_file(file, parser)

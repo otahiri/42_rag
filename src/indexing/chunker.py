@@ -9,17 +9,16 @@ import re
 from tree_sitter import Node, Parser
 
 STOP_WORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "been", "being",
-    "by", "do", "does", "did", "for", "from", "has", "have", "he",
-    "her", "hers", "him", "his", "i", "in", "is", "it", "its",
-    "me", "mine", "my", "of", "on", "or", "our", "ours", "she",
-    "that", "the", "their", "theirs", "them", "they", "this",
-    "those", "to", "was", "we", "were", "will", "with", "you",
-    "can", "could", "should", "would", "how", "what", "when",
-    "where", "which", "who", "why", "about", "after", "before",
-    "between", "through", "under", "above", "below", "up", "down",
-    "out", "off", "over", "here", "there", "then", "than", "too",
-    "very", "just", "only", "own", "same", "your", "yours", "self", "cls",
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "do",
+    "does", "did", "for", "from", "has", "have", "he", "her", "hers", "him",
+    "his", "i", "in", "is", "it", "its", "me", "mine", "my", "of", "on", "or",
+    "our", "ours", "she", "that", "the", "their", "theirs", "them", "they",
+    "this", "those", "to", "was", "we", "were", "will", "with", "you", "can",
+    "could", "should", "would", "how", "what", "when", "where", "which", "who",
+    "why", "about", "after", "before", "between", "through", "under", "above",
+    "below", "up", "down", "out", "off", "over", "here", "there", "then",
+    "than", "too", "very", "just", "only", "own", "same", "your", "yours",
+    "self", "cls",
 }
 
 
@@ -86,7 +85,9 @@ def chunk_python(
 
 
 def sliding_window(
-    max_chunk_size: int, file_path: str, source_text: str
+    max_chunk_size: int,
+    file_path: str,
+    source_text: str,
 ) -> dict[str, MinimalSource]:
     """Split text into overlapping fixed-size character windows.
 
@@ -96,7 +97,7 @@ def sliding_window(
         source_text: Full text to split.
 
     Returns:
-        Mapping of generated chunk IDs to source spans.
+        MinimalSource object
     """
     chunks: dict[str, MinimalSource] = dict()
     overlap = max_chunk_size // 3
@@ -132,7 +133,7 @@ def recurcive_tree_sitter(
         source_code: Full source bytes.
 
     Returns:
-        Mapping of generated chunk IDs to source spans.
+        MinimalSource list containing all valid chunks
     """
     chunks: dict[str, MinimalSource] = dict()
     node_len = node.end_byte - node.start_byte
@@ -156,12 +157,8 @@ def recurcive_tree_sitter(
         }
     children = node.children
     if not children:
-        return sliding_window(
-            max_chunk_size,
-            file_path,
-            source_code[node.start_byte: node.end_byte].decode(
-                errors="ignore"
-            ),
+        return sliding_window_code(
+            max_chunk_size, file_path, source_code, node
         )
     buffer: list[Node] = []
     for child in children:
@@ -212,6 +209,42 @@ def recurcive_tree_sitter(
                         source_code[first_idx:last_idx].decode(
                             errors="ignore"
                         ),
+                    ]
+                )
+            ),
+        )
+
+    return chunks
+
+
+def sliding_window_code(
+    max_chunk_size: int, file_path: str, source_code: bytes, node: Node
+) -> dict[str, MinimalSource]:
+    """Split code into overlapping fixed-size character windows.
+
+    Args:
+        max_chunk_size: Maximum character length of each window.
+        file_path: Path associated with the source text.
+        source_code: Full text to split.
+        node: long code node
+
+    Returns:
+        MinimalSource object
+    """
+    chunks: dict[str, MinimalSource] = dict()
+    overlap = max_chunk_size // 3
+    for i in range(node.start_byte, node.end_byte, max_chunk_size - overlap):
+        id = str(uuid4())
+        end_idx = min(i + max_chunk_size, node.end_byte)
+        chunks[id] = MinimalSource(
+            first_character_index=i,
+            last_character_index=end_idx,
+            file_path=file_path,
+            terms=tokenize(
+                "\n".join(
+                    [
+                        file_path.split("/")[-1].split(".")[0],
+                        source_code[i: i + max_chunk_size].decode(),
                     ]
                 )
             ),

@@ -34,13 +34,19 @@ def parse_args() -> None:
         raise ArgError("interactive mode is disabled")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """main entry point"""
     try:
         parse_args()
         Fire(CLIWrapper())
     except BaseError as error:
         error()
         exit(1)
+
+
+if __name__ == "__main__":
+    try:
+        main()
     except Exception as error:
         logging.error(error)
         exit(1)

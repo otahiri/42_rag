@@ -64,7 +64,7 @@ class VectorCorpus:
             if len(stale_chunks) == self.collection.count():
                 self.client.delete_collection("semantic_corpus")
                 self.collection = self.client.create_collection(
-                    "semantic_corpus"
+                    "semantic_corpus", embedding_function=OptimizedEmbedder()
                 )
             else:
                 print("\nremoved old file\n")
@@ -94,6 +94,7 @@ class VectorCorpus:
         Returns:
             Mapping of chunk identifiers to similarity distances.
         """
+        count = min(count, self.collection.count())
         if not self.collection.count():
             return dict()
         res = self.collection.query(query_texts=[query], n_results=count)
