@@ -28,7 +28,7 @@ from src import (
 from pathlib import Path
 
 from src.search.models import Search
-from fastapi import FastAPI, Form
+from fastapi import FastAPI
 import uvicorn
 from typing import Any
 
@@ -395,32 +395,31 @@ class CLIWrapper:
 
     def run_api(self) -> None:
         """Run the local FastAPI server for search and answer operations."""
+        self.index(2000)
         app = FastAPI(
             title="RAG_API", description="an api entry point for rag system"
         )
 
         @app.post("/search")
         def search(
-            query: str = Form(...),
-            k: int = Form(1),
-            search_type: str = Form("lexical"),
+            query: str,
+            k: int,
         ) -> Any:
             """Search the indexed library through the API.
 
             Args:
                 query: The query to search for.
                 k: The number of results to return.
-                search_type: The search strategy; defaults to lexical search.
 
             Returns:
                 MinimalSearchResults object
             """
-            return self.search(query, k, search_type)
+            return self.search(query, k)
 
         @app.post("/answer")
         def answer(
-            query: str = Form(...),
-            k: int = Form(1),
+            query: str,
+            k: int,
         ) -> Any:
             """Answer a query through the API.
 
